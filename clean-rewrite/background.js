@@ -1,39 +1,37 @@
 import { buildAllRules } from "./rules.js";
 
-const STORAGE_KEY = "profiles";
+const PROFILES_KEY = "profiles";
+const PAUSED_KEY = "paused";
 
-async function loadProfiles() {
-  const data = await chrome.storage.local.get(STORAGE_KEY);
-  return data[STORAGE_KEY] || [];
+async function loadState() {
+  const data = await chrome.storage.local.get([PROFILES_KEY, PAUSED_KEY]);
+  return { profiles: data[PROFILES_KEY] || [], paused: !!data[PAUSED_KEY] };
 }
 
-// Replace the entire dynamic ruleset with rules derived from current profiles.
+// Replace the entire dynamic ruleset with rules derived from current state.
 async function syncRules() {
-  const profiles = await loadProfiles();
-  const desired = buildAllRules(profiles);
+  const { profiles, paused } = await loadState();
+  const desired = buildAllRules(profiles, paused);
 
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
-  const removeRuleIds = existing.map((r) => r.id);
-
   await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds,
+    removeRuleIds: existing.map((r) => r.id),
     addRules: desired
   });
 
-  const active = desired.length;
-  await chrome.action.setBadgeText({ text: active ? String(active) : "" });
-  await chrome.action.setBadgeBackgroundColor({ color: "#1565c0" });
+  await chrome.action.setBadgeText({ text: paused ? "❚❚" : (desired.length ? String(desired.length) : "") });
+  await chrome.action.setBadgeBackgroundColor({ color: paused ? "#9e9e9e" : "#4a9ee8" });
 }
 
 chrome.runtime.onInstalled.addListener(syncRules);
 chrome.runtime.onStartup.addListener(syncRules);
 
-// Re-sync whenever the popup edits stored profiles.
+// Re-sync whenever the popup edits stored state.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes[STORAGE_KEY]) syncRules();
+  if (area === "local" && (changes[PROFILES_KEY] || changes[PAUSED_KEY])) syncRules();
 });
 
-// Allow the popup to force a sync / read errors.
+// Allow the popup to force a sync.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === "sync") {
     syncRules().then(() => sendResponse({ ok: true }))

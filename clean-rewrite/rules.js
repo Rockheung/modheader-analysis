@@ -7,88 +7,79 @@ const ALL_RESOURCE_TYPES = [
 ];
 
 // A profile is:
-// { id, title, enabled,
-//   headers:      [{name, value, enabled}],   // request headers, operation "set"
-//   removeHeaders:[{name, enabled}],           // request headers to strip
-//   respHeaders:  [{name, value, enabled}],   // response headers, operation "set"
-//   redirects:    [{from, to, enabled}],       // regexFilter -> regexSubstitution
-//   urlRegex:     string,                       // optional: only apply when URL matches
-//   resourceTypes:string[] }                    // optional subset of ALL_RESOURCE_TYPES
+// { id, title, color, enabled,
+//   headers:     [{name, value, enabled, op?}],  // request headers  (op: set|append|remove)
+//   respHeaders: [{name, value, enabled, op?}],  // response headers (op: set|append|remove)
+//   redirects:   [{from, to, enabled}],           // regexFilter -> regexSubstitution
+//   urlFilters:  [{urlRegex, enabled}],           // include filters (OR); empty = all urls
+//   resourceTypes: string[] }                     // optional subset of ALL_RESOURCE_TYPES
 
-function enabledOnly(list) {
+function enabledHeaders(list) {
   return (list || []).filter((x) => x && x.enabled !== false && x.name);
 }
 
-function baseCondition(profile) {
-  const cond = {
-    resourceTypes: profile.resourceTypes && profile.resourceTypes.length
-      ? profile.resourceTypes
-      : ALL_RESOURCE_TYPES
-  };
-  if (profile.urlRegex && profile.urlRegex.trim()) {
-    cond.regexFilter = profile.urlRegex.trim();
-  } else {
-    cond.urlFilter = "*";
-  }
-  return cond;
+function headerOp(h) {
+  const op = h.op || "set";
+  if (op === "remove") return { header: h.name, operation: "remove" };
+  return { header: h.name, operation: op, value: String(h.value ?? "") };
+}
+
+function resourceTypesOf(profile) {
+  return profile.resourceTypes && profile.resourceTypes.length
+    ? profile.resourceTypes
+    : ALL_RESOURCE_TYPES;
+}
+
+// One condition per enabled URL filter (OR semantics); fallback to match-all.
+function conditionsOf(profile) {
+  const rts = resourceTypesOf(profile);
+  const filters = (profile.urlFilters || []).filter(
+    (f) => f && f.enabled !== false && f.urlRegex && f.urlRegex.trim()
+  );
+  if (!filters.length) return [{ urlFilter: "*", resourceTypes: rts }];
+  return filters.map((f) => ({ regexFilter: f.urlRegex.trim(), resourceTypes: rts }));
 }
 
 // Build modifyHeaders rules (request + response) for one profile.
 export function buildHeaderRules(profile, startId) {
-  const requestHeaders = [
-    ...enabledOnly(profile.headers).map((h) => ({
-      header: h.name, operation: "set", value: String(h.value ?? "")
-    })),
-    ...enabledOnly(profile.removeHeaders).map((h) => ({
-      header: h.name, operation: "remove"
-    }))
-  ];
-  const responseHeaders = enabledOnly(profile.respHeaders).map((h) => ({
-    header: h.name, operation: "set", value: String(h.value ?? "")
-  }));
-
+  const requestHeaders = enabledHeaders(profile.headers).map(headerOp);
+  const responseHeaders = enabledHeaders(profile.respHeaders).map(headerOp);
   if (!requestHeaders.length && !responseHeaders.length) return [];
 
   const action = { type: "modifyHeaders" };
   if (requestHeaders.length) action.requestHeaders = requestHeaders;
   if (responseHeaders.length) action.responseHeaders = responseHeaders;
 
-  return [{
-    id: startId,
-    priority: 1,
-    action,
-    condition: baseCondition(profile)
-  }];
+  let id = startId;
+  return conditionsOf(profile).map((condition) => ({
+    id: id++, priority: 1, action: structuredClone(action), condition
+  }));
 }
 
-// Build redirect rules for one profile.
+// Build redirect rules for one profile. Each redirect carries its own regex.
 export function buildRedirectRules(profile, startId) {
   const redirects = (profile.redirects || []).filter(
     (r) => r && r.enabled !== false && r.from && r.to
   );
+  const rts = resourceTypesOf(profile);
   return redirects.map((r, i) => ({
     id: startId + i,
     priority: 1,
     action: { type: "redirect", redirect: { regexSubstitution: r.to } },
-    condition: {
-      regexFilter: r.from,
-      resourceTypes: profile.resourceTypes && profile.resourceTypes.length
-        ? profile.resourceTypes
-        : ALL_RESOURCE_TYPES
-    }
+    condition: { regexFilter: r.from, resourceTypes: rts }
   }));
 }
 
 // Turn all enabled profiles into a flat, id-unique dynamic-rule set.
-export function buildAllRules(profiles) {
+// When `paused` is true, no rules are produced.
+export function buildAllRules(profiles, paused) {
+  if (paused) return [];
   const rules = [];
   let nextId = 1;
   for (const p of profiles || []) {
     if (!p || p.enabled === false) continue;
-    const hr = buildHeaderRules(p, nextId);
-    for (const rule of hr) { rule.id = nextId++; rules.push(rule); }
-    const rr = buildRedirectRules(p, nextId);
-    for (const rule of rr) { rule.id = nextId++; rules.push(rule); }
+    for (const rule of buildHeaderRules(p, nextId)) { rule.id = nextId++; rules.push(rule); }
+    for (const rule of buildRedirectRules(p, nextId)) { rule.id = nextId++; rules.push(rule); }
   }
   return rules;
 }

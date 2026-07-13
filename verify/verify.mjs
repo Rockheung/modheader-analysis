@@ -82,9 +82,9 @@ async function main() {
 
   // 2. Open the popup (extension context) and seed a header profile there.
   const profile = {
-    id: "test", title: "test", enabled: true,
+    id: "test", title: "test", color: "#4a9ee8", enabled: true,
     headers: [{ name: TEST_HEADER, value: TEST_VALUE, enabled: true }],
-    respHeaders: [], urlRegex: ""
+    respHeaders: [], urlFilters: [], redirects: []
   };
   const { targetId: popupId } = await browser.send("Target.createTarget", { url: `chrome-extension://${extId}/popup.html` });
   const pt = await waitTarget((t) => (t.id || t.targetId) === popupId);
@@ -110,13 +110,25 @@ async function main() {
   await page.send("Page.enable"); await page.send("Runtime.enable");
   await page.send("Page.navigate", { url: `http://127.0.0.1:${ECHO_PORT}/` });
   await sleep(1500);
-  const received = await evalIn(page, `document.getElementById('h')?document.getElementById('h').textContent:''`);
-  console.log("echo received:", received);
+  const mainFrame = await evalIn(page, `document.getElementById('h')?document.getElementById('h').textContent:''`);
+  const gotMain = JSON.parse(mainFrame || "{}")[TEST_HEADER];
+  console.log("main_frame header:", gotMain);
 
-  const got = JSON.parse(received || "{}")[TEST_HEADER];
+  // 5. AJAX check: fetch (xmlhttprequest) from the page and inspect what the server got.
+  const ajaxBody = await evalIn(page,
+    `fetch('http://127.0.0.1:${ECHO_PORT}/ajax',{cache:'no-store'}).then(r=>r.text())`);
+  const ajaxHeaders = JSON.parse((ajaxBody.match(/<pre id="h">([\s\S]*?)<\/pre>/) || [, "{}"])[1]);
+  const gotAjax = ajaxHeaders[TEST_HEADER];
+  console.log("ajax(fetch) header:", gotAjax);
+
   ext.close(); page.close(); browser.close();
-  if (got === TEST_VALUE) { console.log(`\n✅ PASS: echo saw ${TEST_HEADER}: ${got}`); return 0; }
-  console.log(`\n❌ FAIL: header not injected. ${TEST_HEADER}=${JSON.stringify(got)}`); return 1;
+  const okMain = gotMain === TEST_VALUE, okAjax = gotAjax === TEST_VALUE;
+  if (okMain && okAjax) {
+    console.log(`\n✅ PASS: header injected on BOTH main_frame and AJAX(fetch). ${TEST_HEADER}=${TEST_VALUE}`);
+    return 0;
+  }
+  console.log(`\n❌ FAIL: main_frame=${JSON.stringify(gotMain)} ajax=${JSON.stringify(gotAjax)}`);
+  return 1;
 }
 
 main()
