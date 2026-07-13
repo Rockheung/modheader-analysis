@@ -1,0 +1,10 @@
+# 멀웨어 배포본 원본은 공개 리포에서 제외 (스파이웨어 바이너리·하드코딩 키·수집 endpoint 노출 방지)
+deployed/
+
+# 검증 임시 산출물
+verify/*-udd/
+verify/*.log
+**/chrome-profile*/
+**/Preferences
+node_modules/
+.DS_Store

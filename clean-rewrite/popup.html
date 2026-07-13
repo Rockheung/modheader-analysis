@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 13px/1.4 system-ui, sans-serif; margin: 0; width: 360px; }
+    header { display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+      background: #1565c0; color: #fff; }
+    header h1 { font-size: 14px; margin: 0; flex: 1; }
+    header label { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+    main { padding: 10px 12px; max-height: 460px; overflow-y: auto; }
+    .row { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 6px;
+      margin-bottom: 6px; align-items: center; }
+    .row input[type=text] { width: 100%; box-sizing: border-box; padding: 4px 6px; }
+    .section-title { font-weight: 600; margin: 12px 0 6px; opacity: .7;
+      text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+    button { cursor: pointer; }
+    .del { border: none; background: transparent; color: #c62828; font-size: 15px; }
+    .add { margin-top: 4px; padding: 4px 10px; }
+    footer { padding: 8px 12px; border-top: 1px solid rgba(128,128,128,.3);
+      display: flex; justify-content: space-between; align-items: center; }
+    .status { opacity: .7; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CleanHeader</h1>
+    <label><input type="checkbox" id="enabled" /> On</label>
+  </header>
+  <main>
+    <div class="section-title">Request headers</div>
+    <div id="reqHeaders"></div>
+    <button class="add" data-list="headers">+ Add request header</button>
+
+    <div class="section-title">Response headers</div>
+    <div id="respHeaders"></div>
+    <button class="add" data-list="respHeaders">+ Add response header</button>
+
+    <div class="section-title">URL filter (regex, optional)</div>
+    <input type="text" id="urlRegex" placeholder="e.g. ^https://api\.example\.com/" style="width:100%;box-sizing:border-box;padding:4px 6px;" />
+  </main>
+  <footer>
+    <span class="status" id="status"></span>
+    <button id="save">Save</button>
+  </footer>
+  <script src="popup.js" type="module"></script>
+</body>
+</html>
